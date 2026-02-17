@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WORDSCRAMBLE</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Bungee&family=Bungee+Shade&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --panel: #12121a;
+    --border: #2a2a3a;
+    --cyan: #00f5d4;
+    --yellow: #f5d000;
+    --pink: #ff2d78;
+    --purple: #7c3aed;
+    --white: #eeeef5;
+    --dim: #555570;
+    --green: #00e676;
+    --red: #ff3d3d;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--white);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 40px;
+    overflow-x: hidden;
+  }
+
+  /* scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  /* grid background */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,245,212,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,245,212,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .game-wrap {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 680px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  /* ─── HEADER ─── */
+  .header {
+    text-align: center;
+    margin-bottom: 28px;
+  }
+
+  .logo {
+    font-family: 'Bungee Shade', cursive;
+    font-size: clamp(32px, 8vw, 58px);
+    color: var(--cyan);
+    text-shadow:
+      0 0 20px rgba(0,245,212,0.5),
+      0 0 60px rgba(0,245,212,0.2);
+    letter-spacing: 3px;
+    line-height: 1;
+  }
+
+  .logo-sub {
+    font-family: 'Bungee', cursive;
+    font-size: 13px;
+    color: var(--yellow);
+    letter-spacing: 8px;
+    margin-top: 4px;
+    text-shadow: 0 0 10px rgba(245,208,0,0.4);
+  }
+
+  /* ─── SCORE BAR ─── */
+  .score-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 20px;
+    margin-bottom: 16px;
+    gap: 10px;
+  }
+
+  .score-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .score-label {
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+
+  .score-value {
+    font-family: 'Bungee', cursive;
+    font-size: 22px;
+    color: var(--yellow);
+    text-shadow: 0 0 12px rgba(245,208,0,0.4);
+    min-width: 48px;
+    text-align: center;
+  }
+
+  .score-value.cyan { color: var(--cyan); text-shadow: 0 0 12px rgba(0,245,212,0.4); }
+  .score-value.pink { color: var(--pink); text-shadow: 0 0 12px rgba(255,45,120,0.4); }
+
+  /* ─── TIMER BAR ─── */
+  .timer-track {
+    width: 100%;
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    margin-bottom: 20px;
+    overflow: hidden;
+  }
+
+  .timer-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, var(--cyan), var(--yellow));
+    border-radius: 3px;
+    transition: width 1s linear, background 0.5s;
+    transform-origin: left;
+  }
+
+  .timer-fill.danger {
+    background: linear-gradient(90deg, var(--red), var(--pink));
+    animation: pulse-bar 0.5s ease-in-out infinite alternate;
+  }
+
+  @keyframes pulse-bar {
+    from { opacity: 1; }
+    to { opacity: 0.6; }
+  }
+
+  /* ─── CATEGORY BADGE ─── */
+  .category-badge {
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: var(--purple);
+    text-transform: uppercase;
+    border: 1px solid var(--purple);
+    padding: 3px 12px;
+    border-radius: 2px;
+    margin-bottom: 20px;
+    background: rgba(124,58,237,0.08);
+  }
+
+  /* ─── HINT ─── */
+  .hint-text {
+    font-size: 13px;
+    color: var(--dim);
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+    text-align: center;
+    min-height: 20px;
+    transition: color 0.3s;
+  }
+
+  .hint-text.revealed { color: var(--yellow); }
+
+  /* ─── SCRAMBLED DISPLAY ─── */
+  .scrambled-area {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 28px 20px;
+    width: 100%;
+    margin-bottom: 20px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .scrambled-area::before {
+    content: 'SCRAMBLED';
+    position: absolute;
+    top: 8px; left: 12px;
+    font-size: 8px;
+    letter-spacing: 3px;
+    color: var(--border);
+  }
+
+  .letter-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .tile {
+    width: 52px;
+    height: 60px;
+    background: #1a1a28;
+    border: 2px solid var(--cyan);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Bungee', cursive;
+    font-size: 24px;
+    color: var(--cyan);
+    cursor: pointer;
+    transition: all 0.15s;
+    position: relative;
+    box-shadow: 0 4px 0 rgba(0,245,212,0.25), inset 0 1px 0 rgba(255,255,255,0.05);
+    user-select: none;
+  }
+
+  .tile:hover {
+    background: rgba(0,245,212,0.12);
+    transform: translateY(-3px);
+    box-shadow: 0 7px 0 rgba(0,245,212,0.2), 0 0 20px rgba(0,245,212,0.15);
+  }
+
+  .tile:active { transform: translateY(1px); box-shadow: 0 2px 0 rgba(0,245,212,0.2); }
+
+  .tile.used {
+    opacity: 0.2;
+    cursor: default;
+    transform: none;
+    border-color: var(--border);
+    color: var(--dim);
+    box-shadow: none;
+  }
+
+  .tile.wiggle { animation: wiggle 0.4s ease; }
+  @keyframes wiggle {
+    0%,100%{transform:translateX(0);}
+    20%{transform:translateX(-6px);}
+    40%{transform:translateX(6px);}
+    60%{transform:translateX(-4px);}
+    80%{transform:translateX(4px);}
+  }
+
+  /* ─── ANSWER SLOTS ─── */
+  .answer-area {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 24px 20px;
+    width: 100%;
+    margin-bottom: 20px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .answer-area::before {
+    content: 'YOUR ANSWER';
+    position: absolute;
+    top: 8px; left: 12px;
+    font-size: 8px;
+    letter-spacing: 3px;
+    color: var(--border);
+  }
+
+  .answer-slots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+    min-height: 60px;
+  }
+
+  .slot {
+    width: 52px;
+    height: 60px;
+    background: rgba(0,245,212,0.04);
+    border: 2px dashed var(--border);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Bungee', cursive;
+    font-size: 24px;
+    color: var(--white);
+    cursor: pointer;
+    transition: all 0.15s;
+    user-select: none;
+  }
+
+  .slot.filled {
+    border-style: solid;
+    border-color: var(--yellow);
+    background: rgba(245,208,0,0.08);
+    color: var(--yellow);
+    cursor: pointer;
+    box-shadow: 0 4px 0 rgba(245,208,0,0.2);
+  }
+
+  .slot.filled:hover {
+    background: rgba(245,208,0,0.15);
+    transform: translateY(-2px);
+  }
+
+  .slot.correct-flash {
+    animation: correct-flash 0.5s ease;
+  }
+
+  @keyframes correct-flash {
+    0%,100%{ border-color: var(--green); background: rgba(0,230,118,0.1); color: var(--green); }
+    50%{ border-color: var(--green); background: rgba(0,230,118,0.25); }
+  }
+
+  .slot.wrong-flash {
+    animation: wrong-flash 0.5s ease;
+  }
+
+  @keyframes wrong-flash {
+    0%,100%{ border-color: var(--red); background: rgba(255,61,61,0.1); }
+    50%{ background: rgba(255,61,61,0.2); }
+  }
+
+  /* ─── BUTTONS ─── */
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    flex: 1;
+    min-width: 100px;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 4px;
+    font-family: 'Bungee', cursive;
+    font-size: 13px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255,255,255,0.08);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .btn:hover::after { opacity: 1; }
+  .btn:active { transform: translateY(2px); }
+
+  .btn-submit {
+    background: var(--cyan);
+    color: var(--bg);
+    box-shadow: 0 4px 0 rgba(0,245,212,0.3);
+  }
+
+  .btn-clear {
+    background: transparent;
+    color: var(--pink);
+    border: 2px solid var(--pink);
+    box-shadow: 0 4px 0 rgba(255,45,120,0.2);
+  }
+
+  .btn-hint {
+    background: transparent;
+    color: var(--yellow);
+    border: 2px solid var(--yellow);
+    box-shadow: 0 4px 0 rgba(245,208,0,0.2);
+  }
+
+  .btn-skip {
+    background: transparent;
+    color: var(--dim);
+    border: 2px solid var(--border);
+  }
+
+  .btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  /* ─── FEEDBACK MESSAGE ─── */
+  .feedback {
+    font-family: 'Bungee', cursive;
+    font-size: 22px;
+    letter-spacing: 3px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 16px 0;
+    transition: all 0.3s;
+  }
+
+  .feedback.correct { color: var(--green); text-shadow: 0 0 20px rgba(0,230,118,0.6); animation: pop-in 0.3s cubic-bezier(0.17,0.89,0.32,1.28); }
+  .feedback.wrong { color: var(--red); text-shadow: 0 0 20px rgba(255,61,61,0.6); animation: pop-in 0.3s cubic-bezier(0.17,0.89,0.32,1.28); }
+  .feedback.time { color: var(--pink); text-shadow: 0 0 20px rgba(255,45,120,0.6); animation: pop-in 0.3s cubic-bezier(0.17,0.89,0.32,1.28); }
+
+  @keyframes pop-in {
+    from { transform: scale(0.7); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  /* ─── PROGRESS DOTS ─── */
+  .progress-dots {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 20px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: transparent;
+    transition: all 0.3s;
+  }
+  .dot.done { background: var(--green); border-color: var(--green); box-shadow: 0 0 6px rgba(0,230,118,0.5); }
+  .dot.wrong-dot { background: var(--red); border-color: var(--red); }
+  .dot.current { border-color: var(--cyan); box-shadow: 0 0 6px rgba(0,245,212,0.5); animation: blink-dot 1s ease infinite; }
+
+  @keyframes blink-dot {
+    0%,100%{ opacity:1; } 50%{ opacity:0.4; }
+  }
+
+  /* ─── GAME OVER / WIN SCREEN ─── */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,10,15,0.95);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 20px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s;
+  }
+
+  .overlay.show {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  .overlay-title {
+    font-family: 'Bungee Shade', cursive;
+    font-size: clamp(36px, 10vw, 72px);
+    text-align: center;
+    line-height: 1.1;
+  }
+
+  .overlay-title.win { color: var(--cyan); text-shadow: 0 0 40px rgba(0,245,212,0.5); }
+  .overlay-title.lose { color: var(--pink); text-shadow: 0 0 40px rgba(255,45,120,0.5); }
+
+  .overlay-score {
+    font-family: 'Bungee', cursive;
+    font-size: 18px;
+    color: var(--yellow);
+    text-align: center;
+    line-height: 2;
+    letter-spacing: 2px;
+  }
+
+  .missed-words {
+    font-size: 12px;
+    color: var(--dim);
+    text-align: center;
+    line-height: 1.8;
+    letter-spacing: 1px;
+    max-width: 340px;
+  }
+
+  .missed-words span { color: var(--white); }
+
+  .btn-play-again {
+    margin-top: 10px;
+    padding: 14px 40px;
+    background: var(--cyan);
+    color: var(--bg);
+    border: none;
+    border-radius: 4px;
+    font-family: 'Bungee', cursive;
+    font-size: 18px;
+    letter-spacing: 3px;
+    cursor: pointer;
+    box-shadow: 0 6px 0 rgba(0,245,212,0.3);
+    transition: all 0.15s;
+  }
+
+  .btn-play-again:hover { filter: brightness(1.1); transform: translateY(-2px); box-shadow: 0 8px 0 rgba(0,245,212,0.3); }
+  .btn-play-again:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,245,212,0.3); }
+
+  /* floating particles */
+  .particle {
+    position: fixed;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 200;
+    animation: float-up 0.8s ease-out forwards;
+  }
+
+  @keyframes float-up {
+    0%{ transform: translateY(0) scale(1); opacity: 1; }
+    100%{ transform: translateY(-120px) scale(0); opacity: 0; }
+  }
+
+  @media (max-width: 480px) {
+    .tile, .slot { width: 42px; height: 50px; font-size: 20px; }
+    .score-value { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="overlay" id="overlay">
+  <div class="overlay-title" id="overlay-title">GAME OVER</div>
+  <div class="overlay-score" id="overlay-score"></div>
+  <div class="missed-words" id="missed-words"></div>
+  <button class="btn-play-again" onclick="initGame()">PLAY AGAIN</button>
+</div>
+
+<div class="game-wrap">
+
+  <div class="header">
+    <div class="logo">WORDSCRAMBLE</div>
+    <div class="logo-sub">unscramble the letters</div>
+  </div>
+
+  <div class="score-bar">
+    <div class="score-item">
+      <div class="score-label">Score</div>
+      <div class="score-value" id="score">0</div>
+    </div>
+    <div class="score-item">
+      <div class="score-label">Word</div>
+      <div class="score-value cyan" id="word-num">1/10</div>
+    </div>
+    <div class="score-item">
+      <div class="score-label">Streak</div>
+      <div class="score-value pink" id="streak">0🔥</div>
+    </div>
+    <div class="score-item">
+      <div class="score-label">Time</div>
+      <div class="score-value" id="timer-display">30</div>
+    </div>
+  </div>
+
+  <div class="timer-track">
+    <div class="timer-fill" id="timer-fill"></div>
+  </div>
+
+  <div class="progress-dots" id="progress-dots"></div>
+
+  <div class="category-badge" id="category-badge">CATEGORY</div>
+
+  <div class="hint-text" id="hint-text">Hint will appear here</div>
+
+  <div class="scrambled-area">
+    <div class="letter-tiles" id="letter-tiles"></div>
+  </div>
+
+  <div class="answer-area">
+    <div class="answer-slots" id="answer-slots"></div>
+  </div>
+
+  <div class="feedback" id="feedback"></div>
+
+  <div class="btn-row">
+    <button class="btn btn-submit" id="btn-submit" onclick="checkAnswer()">SUBMIT</button>
+    <button class="btn btn-clear" onclick="clearAnswer()">CLEAR</button>
+    <button class="btn btn-hint" id="btn-hint" onclick="revealHint()">HINT</button>
+    <button class="btn btn-skip" onclick="skipWord()">SKIP</button>
+  </div>
+
+</div>
+
+<script>
+const WORDS = [
+  // Animals
+  { word: 'ELEPHANT', category: 'Animals', hint: 'Largest land animal with a trunk' },
+  { word: 'DOLPHIN', category: 'Animals', hint: 'Intelligent ocean mammal' },
+  { word: 'PENGUIN', category: 'Animals', hint: 'Flightless bird of the Antarctic' },
+  { word: 'PANTHER', category: 'Animals', hint: 'Dark-coated big cat' },
+  { word: 'GIRAFFE', category: 'Animals', hint: 'Tallest animal on Earth' },
+  // Food
+  { word: 'PANCAKE', category: 'Food', hint: 'Flat breakfast treat with syrup' },
+  { word: 'AVOCADO', category: 'Food', hint: 'Creamy green fruit for guacamole' },
+  { word: 'PRETZEL', category: 'Food', hint: 'Twisted salty baked snack' },
+  { word: 'BURRITO', category: 'Food', hint: 'Mexican wrap with fillings' },
+  { word: 'WAFFLES', category: 'Food', hint: 'Grid-patterned breakfast item' },
+  { word: 'NACHOS', category: 'Food', hint: 'Chips topped with cheese' },
+  // Science
+  { word: 'GRAVITY', category: 'Science', hint: 'Force that pulls objects to Earth' },
+  { word: 'NEUTRON', category: 'Science', hint: 'Particle in an atomic nucleus' },
+  { word: 'ECLIPSE', category: 'Science', hint: 'When one celestial body blocks another' },
+  { word: 'POLYMER', category: 'Science', hint: 'Large molecule made of repeating units' },
+  // Places
+  { word: 'ICELAND', category: 'Places', hint: 'Nordic island nation with geysers' },
+  { word: 'AMAZON', category: 'Places', hint: 'Largest rainforest on Earth' },
+  { word: 'SAHARA', category: 'Places', hint: 'World\'s largest hot desert' },
+  { word: 'TOKYO', category: 'Places', hint: 'Capital city of Japan' },
+  { word: 'VENICE', category: 'Places', hint: 'Italian city built on canals' },
+  // Sports
+  { word: 'CRICKET', category: 'Sports', hint: 'Popular bat-and-ball sport in India' },
+  { word: 'ARCHERY', category: 'Sports', hint: 'Sport of shooting with a bow' },
+  { word: 'SURFING', category: 'Sports', hint: 'Riding ocean waves on a board' },
+  { word: 'BOXING', category: 'Sports', hint: 'Combat sport with gloves' },
+  // Music
+  { word: 'GUITAR', category: 'Music', hint: 'Six-stringed instrument' },
+  { word: 'TRUMPET', category: 'Music', hint: 'Brass instrument you blow into' },
+  { word: 'RHYTHM', category: 'Music', hint: 'The beat pattern in music' },
+  { word: 'MELODY', category: 'Music', hint: 'A sequence of musical notes' },
+  // Tech
+  { word: 'BROWSER', category: 'Tech', hint: 'App for viewing websites' },
+  { word: 'NETWORK', category: 'Tech', hint: 'Interconnected system of computers' },
+  { word: 'FIREWALL', category: 'Tech', hint: 'Security barrier for computers' },
+  { word: 'KEYBOARD', category: 'Tech', hint: 'Input device with keys' },
+];
+
+const TIME_PER_WORD = 30;
+const TOTAL_WORDS = 10;
+
+let gameWords = [];
+let currentIndex = 0;
+let score = 0;
+let streak = 0;
+let timerInterval = null;
+let timeLeft = TIME_PER_WORD;
+let hintUsed = false;
+let answeredResults = []; // 'correct','wrong','skip'
+let currentAnswer = [];
+let currentTileOrder = [];
+let usedTileIndices = new Set();
+let gameActive = false;
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function scrambleWord(word) {
+  let scrambled;
+  let attempts = 0;
+  do {
+    scrambled = shuffle(word.split('')).join('');
+    attempts++;
+  } while (scrambled === word && attempts < 20);
+  return scrambled;
+}
+
+function initGame() {
+  document.getElementById('overlay').classList.remove('show');
+  gameWords = shuffle(WORDS).slice(0, TOTAL_WORDS);
+  currentIndex = 0;
+  score = 0;
+  streak = 0;
+  answeredResults = [];
+  updateScoreboard();
+  loadWord();
+}
+
+function loadWord() {
+  if (currentIndex >= TOTAL_WORDS) { endGame(); return; }
+
+  clearTimer();
+  hintUsed = false;
+  currentAnswer = [];
+  usedTileIndices = new Set();
+  gameActive = true;
+
+  const entry = gameWords[currentIndex];
+  const scrambled = scrambleWord(entry.word);
+  currentTileOrder = scrambled.split('');
+
+  // Category
+  document.getElementById('category-badge').textContent = entry.category;
+
+  // Hint
+  const hintEl = document.getElementById('hint-text');
+  hintEl.textContent = '❓ Click HINT for a clue';
+  hintEl.className = 'hint-text';
+
+  // Feedback
+  setFeedback('', '');
+
+  // Progress dots
+  renderDots();
+
+  // Tiles
+  const tilesEl = document.getElementById('letter-tiles');
+  tilesEl.innerHTML = '';
+  currentTileOrder.forEach((letter, i) => {
+    const tile = document.createElement('div');
+    tile.className = 'tile';
+    tile.textContent = letter;
+    tile.dataset.index = i;
+    tile.addEventListener('click', () => clickTile(i));
+    tilesEl.appendChild(tile);
+  });
+
+  // Answer slots (blanks = word length)
+  const slotsEl = document.getElementById('answer-slots');
+  slotsEl.innerHTML = '';
+  entry.word.split('').forEach((_, i) => {
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    slot.dataset.slotIndex = i;
+    slot.addEventListener('click', () => removeFromSlot(i));
+    slotsEl.appendChild(slot);
+  });
+
+  // Word counter
+  document.getElementById('word-num').textContent = `${currentIndex + 1}/${TOTAL_WORDS}`;
+
+  // Button states
+  document.getElementById('btn-hint').disabled = false;
+  document.getElementById('btn-submit').disabled = false;
+
+  startTimer();
+}
+
+function clickTile(tileIndex) {
+  if (!gameActive) return;
+  if (usedTileIndices.has(tileIndex)) return;
+
+  const entry = gameWords[currentIndex];
+  if (currentAnswer.length >= entry.word.length) return;
+
+  const letter = currentTileOrder[tileIndex];
+  currentAnswer.push({ letter, tileIndex });
+  usedTileIndices.add(tileIndex);
+
+  // Update tile visual
+  const tile = document.querySelector(`.tile[data-index="${tileIndex}"]`);
+  if (tile) tile.classList.add('used');
+
+  // Fill next empty slot
+  const slots = document.querySelectorAll('.slot');
+  const slotIndex = currentAnswer.length - 1;
+  if (slots[slotIndex]) {
+    slots[slotIndex].textContent = letter;
+    slots[slotIndex].classList.add('filled');
+  }
+}
+
+function removeFromSlot(slotIndex) {
+  if (!gameActive) return;
+  if (slotIndex >= currentAnswer.length) return;
+
+  // Re-enable tiles for removed letters
+  const removed = currentAnswer.splice(slotIndex, 1)[0];
+  usedTileIndices.delete(removed.tileIndex);
+
+  const tile = document.querySelector(`.tile[data-index="${removed.tileIndex}"]`);
+  if (tile) tile.classList.remove('used');
+
+  // Re-render all slots
+  const slots = document.querySelectorAll('.slot');
+  slots.forEach((slot, i) => {
+    if (i < currentAnswer.length) {
+      slot.textContent = currentAnswer[i].letter;
+      slot.classList.add('filled');
+    } else {
+      slot.textContent = '';
+      slot.classList.remove('filled');
+    }
+  });
+}
+
+function clearAnswer() {
+  if (!gameActive) return;
+  currentAnswer = [];
+  usedTileIndices.clear();
+  document.querySelectorAll('.tile').forEach(t => t.classList.remove('used'));
+  document.querySelectorAll('.slot').forEach(s => { s.textContent = ''; s.classList.remove('filled'); });
+}
+
+function checkAnswer() {
+  if (!gameActive) return;
+  const entry = gameWords[currentIndex];
+  const guess = currentAnswer.map(a => a.letter).join('');
+
+  if (guess.length < entry.word.length) {
+    // Shake tiles
+    document.querySelectorAll('.tile').forEach(t => { t.classList.remove('wiggle'); void t.offsetWidth; t.classList.add('wiggle'); });
+    setFeedback('FILL ALL LETTERS!', 'wrong');
+    return;
+  }
+
+  if (guess === entry.word) {
+    // Correct!
+    const points = hintUsed ? 50 : 100;
+    const timeBonus = Math.floor(timeLeft * 2);
+    score += points + timeBonus;
+    streak++;
+    answeredResults.push('correct');
+    setFeedback(`+${points + timeBonus}  CORRECT! 🎯`, 'correct');
+    flashSlots('correct-flash');
+    spawnParticles();
+    document.getElementById('btn-submit').disabled = true;
+    document.getElementById('btn-hint').disabled = true;
+    gameActive = false;
+    clearTimer();
+    updateScoreboard();
+    setTimeout(() => { currentIndex++; loadWord(); }, 1200);
+  } else {
+    streak = 0;
+    setFeedback('WRONG! TRY AGAIN ✗', 'wrong');
+    flashSlots('wrong-flash');
+    clearAnswer();
+    updateScoreboard();
+  }
+}
+
+function revealHint() {
+  if (!gameActive || hintUsed) return;
+  hintUsed = true;
+  const entry = gameWords[currentIndex];
+  const hintEl = document.getElementById('hint-text');
+  hintEl.textContent = '💡 ' + entry.hint;
+  hintEl.className = 'hint-text revealed';
+  document.getElementById('btn-hint').disabled = true;
+}
+
+function skipWord() {
+  if (!gameActive) return;
+  clearTimer();
+  gameActive = false;
+  streak = 0;
+  answeredResults.push('skip');
+  setFeedback('SKIPPED!', 'wrong');
+  updateScoreboard();
+  setTimeout(() => { currentIndex++; loadWord(); }, 900);
+}
+
+function startTimer() {
+  timeLeft = TIME_PER_WORD;
+  updateTimerUI();
+  timerInterval = setInterval(() => {
+    timeLeft--;
+    updateTimerUI();
+    if (timeLeft <= 0) {
+      clearTimer();
+      timeOut();
+    }
+  }, 1000);
+}
+
+function clearTimer() {
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+}
+
+function updateTimerUI() {
+  const fill = document.getElementById('timer-fill');
+  const display = document.getElementById('timer-display');
+  const pct = (timeLeft / TIME_PER_WORD) * 100;
+  fill.style.width = pct + '%';
+  display.textContent = timeLeft;
+  if (timeLeft <= 8) {
+    fill.classList.add('danger');
+    display.style.color = 'var(--red)';
+  } else {
+    fill.classList.remove('danger');
+    display.style.color = 'var(--yellow)';
+  }
+}
+
+function timeOut() {
+  if (!gameActive) return;
+  gameActive = false;
+  streak = 0;
+  answeredResults.push('wrong');
+  setFeedback('TIME\'S UP! ⏰', 'time');
+  flashSlots('wrong-flash');
+  updateScoreboard();
+  setTimeout(() => { currentIndex++; loadWord(); }, 1200);
+}
+
+function updateScoreboard() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('streak').textContent = streak + (streak >= 3 ? '🔥' : '');
+}
+
+function renderDots() {
+  const el = document.getElementById('progress-dots');
+  el.innerHTML = '';
+  for (let i = 0; i < TOTAL_WORDS; i++) {
+    const dot = document.createElement('div');
+    dot.className = 'dot';
+    if (i < answeredResults.length) {
+      dot.classList.add(answeredResults[i] === 'correct' ? 'done' : 'wrong-dot');
+    } else if (i === currentIndex) {
+      dot.classList.add('current');
+    }
+    el.appendChild(dot);
+  }
+}
+
+function setFeedback(msg, type) {
+  const el = document.getElementById('feedback');
+  el.textContent = msg;
+  el.className = 'feedback' + (type ? ' ' + type : '');
+}
+
+function flashSlots(cls) {
+  document.querySelectorAll('.slot.filled').forEach(s => {
+    s.classList.remove('correct-flash', 'wrong-flash');
+    void s.offsetWidth;
+    s.classList.add(cls);
+  });
+}
+
+function spawnParticles() {
+  const colors = ['#00f5d4','#f5d000','#ff2d78','#00e676'];
+  const area = document.getElementById('answer-slots');
+  const rect = area.getBoundingClientRect();
+  for (let i = 0; i < 18; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.style.left = (rect.left + Math.random() * rect.width) + 'px';
+    p.style.top = (rect.top + rect.height / 2) + 'px';
+    p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    p.style.animationDelay = (Math.random() * 0.3) + 's';
+    p.style.animationDuration = (0.6 + Math.random() * 0.4) + 's';
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 1200);
+  }
+}
+
+function endGame() {
+  clearTimer();
+  const correct = answeredResults.filter(r => r === 'correct').length;
+  const won = correct >= Math.ceil(TOTAL_WORDS * 0.7);
+
+  const overlayTitle = document.getElementById('overlay-title');
+  overlayTitle.textContent = won ? 'YOU WIN!' : 'GAME OVER';
+  overlayTitle.className = 'overlay-title ' + (won ? 'win' : 'lose');
+
+  document.getElementById('overlay-score').innerHTML =
+    `FINAL SCORE: ${score}\n` +
+    `CORRECT: ${correct} / ${TOTAL_WORDS}\n` +
+    `ACCURACY: ${Math.round((correct / TOTAL_WORDS) * 100)}%`;
+
+  // show missed words
+  const missed = gameWords
+    .filter((_, i) => answeredResults[i] !== 'correct')
+    .map(w => w.word);
+  document.getElementById('missed-words').innerHTML =
+    missed.length > 0
+      ? 'Missed words: ' + missed.map(w => `<span>${w}</span>`).join(' · ')
+      : '🏆 Perfect score — no missed words!';
+
+  document.getElementById('overlay').classList.add('show');
+  if (won) setTimeout(spawnParticles, 200);
+}
+
+// keyboard support
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') checkAnswer();
+  if (e.key === 'Backspace' || e.key === 'Delete') {
+    if (currentAnswer.length > 0) removeFromSlot(currentAnswer.length - 1);
+  }
+  if (e.key === ' ') { e.preventDefault(); clearAnswer(); }
+  if (e.key.match(/^[a-zA-Z]$/) && gameActive) {
+    const letter = e.key.toUpperCase();
+    // find first available tile with this letter
+    const idx = currentTileOrder.findIndex((l, i) => l === letter && !usedTileIndices.has(i));
+    if (idx !== -1) clickTile(idx);
+  }
+});
+
+// start!
+initGame();
+</script>
+</body>
+</html>
